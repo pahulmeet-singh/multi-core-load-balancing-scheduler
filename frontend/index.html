@@ -1,0 +1,198 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Multi-Core Scheduler</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com"/>
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:ital,wght@0,400;0,500;0,600;0,700;1,400&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet"/>
+  <link rel="stylesheet" href="css/style.css"/>
+</head>
+<body>
+
+<!-- ══ SIDEBAR ════════════════════════════════════ -->
+<aside id="sidebar">
+
+  <div class="logo">
+    <div class="logo-cores">
+      <div class="lc" style="--lc:#4fc3f7"></div>
+      <div class="lc" style="--lc:#69f0ae"></div>
+      <div class="lc" style="--lc:#ffb74d"></div>
+      <div class="lc" style="--lc:#ce93d8"></div>
+    </div>
+    <div>
+      <div class="logo-title">ML Scheduler</div>
+      <div class="logo-sub">CSE316 · OS · CA2</div>
+    </div>
+  </div>
+
+  <!-- Quick loads -->
+  <div class="sb-section">
+    <div class="sb-label">WORKLOADS</div>
+    <div id="demoList"></div>
+  </div>
+
+  <!-- Add process -->
+  <div class="sb-section">
+    <div class="sb-label">ADD PROCESS</div>
+    <div class="field-group">
+      <div class="field">
+        <span class="field-label">Name</span>
+        <input id="fName" type="text" value="Omega" maxlength="10"/>
+      </div>
+      <div class="field">
+        <span class="field-label">Burst</span>
+        <input id="fBurst" type="number" value="10" min="1" max="40"/>
+      </div>
+      <div class="field">
+        <span class="field-label">Priority <em>(1=high)</em></span>
+        <input id="fPriority" type="number" value="3" min="1" max="10"/>
+      </div>
+      <div class="field">
+        <span class="field-label">Arrives @ tick</span>
+        <input id="fArrive" type="number" value="0" min="0" max="50"/>
+      </div>
+    </div>
+    <button id="btnAdd" class="btn-ghost">＋ Enqueue</button>
+  </div>
+
+  <!-- Queue -->
+  <div class="sb-section sb-queue">
+    <div class="sb-label-row">
+      <div class="sb-label">QUEUE <span id="qcount" class="q-count">0</span></div>
+      <button id="btnClear" class="btn-link">clear</button>
+    </div>
+    <div id="queueList"></div>
+  </div>
+
+  <!-- Run -->
+  <button id="btnRun" class="btn-run">
+    <svg width="14" height="14" viewBox="0 0 14 14"><polygon points="3,1 13,7 3,13" fill="currentColor"/></svg>
+    Run Scheduler
+  </button>
+
+</aside>
+
+<!-- ══ MAIN ═══════════════════════════════════════ -->
+<main id="main">
+
+  <!-- Top bar -->
+  <div id="topbar">
+    <div id="phaseLabel" class="phase-label">READY</div>
+
+    <div id="tickDisplay" class="tick-display hidden">
+      <span class="tick-word">TICK</span>
+      <span id="tickNum" class="tick-num">000</span>
+      <span class="tick-of">of</span>
+      <span id="tickTotal" class="tick-total">000</span>
+    </div>
+
+    <div id="replayControls" class="replay-controls hidden">
+      <button id="btnReplay" class="rbtn">⏮ Replay</button>
+      <button id="btnPause"  class="rbtn active">⏸ Pause</button>
+      <button id="btnResume" class="rbtn hidden">▶ Play</button>
+      <div class="speed-wrap">
+        <span class="speed-icon">⚡</span>
+        <input id="speedSlider" type="range" min="30" max="600" value="120" step="30"/>
+        <span id="speedLabel" class="speed-val">120ms</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- ── CORES (always visible, updates during replay) ── -->
+  <div id="coresSection">
+    <div id="coresGrid">
+      <!-- 4 core cards, injected by JS -->
+    </div>
+  </div>
+
+  <!-- ── ALGO STATUS STRIP ── -->
+  <div id="algoStrip" class="algo-strip">
+    <div class="algo-pill" id="ap-rr">
+      <span class="ap-dot"></span>
+      <span class="ap-name">Priority Round-Robin</span>
+      <span class="ap-val" id="av-dispatches">0 dispatches</span>
+    </div>
+    <div class="algo-pill" id="ap-steal">
+      <span class="ap-dot"></span>
+      <span class="ap-name">Work Stealing</span>
+      <span class="ap-val" id="av-steals">0 steals</span>
+    </div>
+    <div class="algo-pill" id="ap-migrate">
+      <span class="ap-dot"></span>
+      <span class="ap-name">Dynamic Migration</span>
+      <span class="ap-val" id="av-migrations">0 migrations</span>
+    </div>
+    <div class="algo-pill" id="ap-age">
+      <span class="ap-dot"></span>
+      <span class="ap-name">Priority Aging</span>
+      <span class="ap-val" id="av-aging">0 boosts</span>
+    </div>
+  </div>
+
+  <!-- ── PLACEHOLDER ── -->
+  <div id="placeholder" class="placeholder">
+    <div class="ph-graphic">
+      <div class="ph-ring"></div>
+      <div class="ph-ring ph-ring2"></div>
+      <div class="ph-center">⚙</div>
+    </div>
+    <div class="ph-text">
+      <div class="ph-title">Load a workload &amp; click Run</div>
+      <div class="ph-sub">The scheduler will execute in C. You'll watch the replay here.</div>
+    </div>
+  </div>
+
+  <!-- ── RESULTS (appear after run) ── -->
+  <div id="resultsArea" class="hidden">
+
+    <!-- stat pills -->
+    <div id="statsRow" class="stats-row"></div>
+
+    <!-- Tabs -->
+    <div class="tabs-bar">
+      <button class="tab active" data-panel="gantt">Gantt Chart</button>
+      <button class="tab" data-panel="table">Results Table</button>
+      <button class="tab" data-panel="log">Event Log</button>
+    </div>
+
+    <div id="panel-gantt" class="tab-panel">
+      <div class="gantt-container" id="ganttContainer"></div>
+    </div>
+
+    <div id="panel-table" class="tab-panel hidden">
+      <div class="table-wrap">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>PID</th><th>Name</th><th>Burst</th><th>Priority</th>
+              <th>Arrive</th><th>Finish</th><th>TAT</th><th>Wait</th>
+              <th>Response</th><th>Core</th><th>Moves</th>
+            </tr>
+          </thead>
+          <tbody id="tableBody"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <div id="panel-log" class="tab-panel hidden">
+      <div class="log-filter-bar">
+        <span class="lf-label">Filter:</span>
+        <button class="lf active" data-t="all">All</button>
+        <button class="lf" data-t="dispatch">Dispatch</button>
+        <button class="lf" data-t="steal">Steal</button>
+        <button class="lf" data-t="migrate">Migrate</button>
+        <button class="lf" data-t="age">Aging</button>
+        <button class="lf" data-t="preempt">Preempt</button>
+        <button class="lf" data-t="done">Done</button>
+      </div>
+      <div class="log-stream" id="logStream"></div>
+    </div>
+
+  </div><!-- /resultsArea -->
+
+</main>
+
+<script src="js/app.js"></script>
+</body>
+</html>
